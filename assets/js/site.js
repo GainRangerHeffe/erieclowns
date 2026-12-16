@@ -34,6 +34,7 @@ var EVENTS_URL = "content/events.json";
 
   initForm();
   initEvents();
+  initFun();
 })();
 
 function initForm() {
@@ -94,6 +95,7 @@ function initForm() {
         if (res && String(res.success) === "false") throw new Error(res.message || "not delivered");
         form.reset(); sync();
         result.className = "result ok";
+        if (window.clownConfetti) window.clownConfetti(result, 90);
         result.textContent = "Thanks! Your request is in, and a clown will get back to you soon.";
       })
       .catch(function () {
@@ -283,4 +285,143 @@ function initEvents() {
   function time(d) { return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }); }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function attr(s) { return /^(https?:|\/|[\w.-])/i.test(s) && !/^javascript:/i.test(s) ? esc(s) : "#"; }
+}
+
+// Clowny touches: page sections slide in from alternating sides as they scroll into view,
+// cards pop in one after another, and confetti bursts when the calendar promo or the
+// quick facts appear and when someone taps a red or gold button. All of it is skipped when
+// the visitor asks for reduced motion, and nothing is hidden unless this script runs.
+function initFun() {
+  if (!("IntersectionObserver" in window) || !window.requestAnimationFrame) return;
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+  var COLORS = ["#c8231b", "#f7c230", "#ee8a2e", "#3e8e2f", "#1c3d8f", "#ffffff"];
+  var canvas, ctx, bits = [], running = false, dpr = 1;
+
+  function setup() {
+    canvas = document.createElement("canvas");
+    canvas.className = "confetti";
+    canvas.setAttribute("aria-hidden", "true");
+    document.body.appendChild(canvas);
+    ctx = canvas.getContext("2d");
+    size();
+    window.addEventListener("resize", size);
+  }
+  function size() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = innerWidth * dpr;
+    canvas.height = innerHeight * dpr;
+  }
+  // Burst from an element (or a {x, y} point in the viewport).
+  function burst(from, count) {
+    if (!canvas) setup();
+    var x, y;
+    if (from && from.getBoundingClientRect) {
+      var r = from.getBoundingClientRect();
+      x = r.left + r.width / 2; y = r.top + r.height / 2;
+    } else { x = from.x; y = from.y; }
+    count = Math.min(count || 40, innerWidth < 600 ? 50 : 90);
+    for (var i = 0; i < count; i++) {
+      var a = -Math.PI / 2 + (Math.random() - .5) * Math.PI * 1.1;
+      var v = 6 + Math.random() * 7;
+      bits.push({
+        x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v,
+        w: 6 + Math.random() * 6, h: 4 + Math.random() * 5,
+        rot: Math.random() * 6.3, vr: (Math.random() - .5) * .4,
+        c: COLORS[(Math.random() * COLORS.length) | 0],
+        round: Math.random() < .3, life: 0, max: 70 + Math.random() * 40
+      });
+    }
+    if (!running) { running = true; requestAnimationFrame(tick); }
+  }
+  function tick() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    for (var i = bits.length - 1; i >= 0; i--) {
+      var b = bits[i];
+      b.life++;
+      b.vx *= .97; b.vy = b.vy * .97 + .32;
+      b.x += b.vx; b.y += b.vy; b.rot += b.vr;
+      if (b.life > b.max || b.y > innerHeight + 20) { bits.splice(i, 1); continue; }
+      ctx.globalAlpha = Math.min(1, (b.max - b.life) / 20);
+      ctx.fillStyle = b.c;
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.rot);
+      if (b.round) { ctx.beginPath(); ctx.arc(0, 0, b.h / 1.6, 0, 6.3); ctx.fill(); }
+      else ctx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h * Math.abs(Math.cos(b.rot * 2)) + 1);
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+    if (bits.length) requestAnimationFrame(tick);
+    else { running = false; ctx.clearRect(0, 0, innerWidth, innerHeight); }
+  }
+  window.clownConfetti = burst;
+
+  // Slide-ins. Only things still below the screen get hidden, so nothing flashes on load.
+  var below = function (el) { return el.getBoundingClientRect().top > innerHeight * .92; };
+  var side = 0;
+  var waiting = [];
+  function show(el) {
+    if (el.classList.contains("in")) return;
+    el.classList.add("in");
+    slideIO.unobserve(el);
+    // Once it has landed, drop the animation classes so hover effects work as before.
+    setTimeout(function () {
+      el.classList.remove("slide", "pop", "from-left", "from-right", "in");
+      el.style.removeProperty("--d"); el.style.removeProperty("--tilt");
+    }, 1400);
+  }
+  var slideIO = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) { if (e.isIntersecting) show(e.target); });
+  }, { rootMargin: "0px 0px -12% 0px" });
+  // A fast fling or a jump link can skip right past an element; show anything already above the screen.
+  var queued = false;
+  window.addEventListener("scroll", function () {
+    if (queued || !waiting.length) return;
+    queued = true;
+    requestAnimationFrame(function () {
+      queued = false;
+      waiting = waiting.filter(function (el) {
+        if (el.getBoundingClientRect().top < innerHeight * .88) { show(el); return false; }
+        return !el.classList.contains("in");
+      });
+    });
+  }, { passive: true });
+
+  document.querySelectorAll("main > section:not(.hero)").forEach(function (sec) {
+    var box = sec.querySelector(":scope > .wrap");
+    if (!box) return;
+    var dir = side++ % 2 ? "from-right" : "from-left";
+    if (below(box)) { box.classList.add("slide", dir); slideIO.observe(box); waiting.push(box); }
+    // Cards inside a section pop in one by one, alternating which side they lean from.
+    sec.querySelectorAll(".path, .fact, .rate, .service").forEach(function (card, i) {
+      if (!below(card)) return;
+      card.classList.add("pop");
+      card.style.setProperty("--d", (i % 4) * 90 + 120 + "ms");
+      card.style.setProperty("--tilt", (i % 2 ? 4 : -4) + "deg");
+      slideIO.observe(card); waiting.push(card);
+    });
+  });
+
+  // Confetti when the calendar promo or the quick facts first show up.
+  var partyIO = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) {
+      if (!e.isIntersecting) return;
+      partyIO.unobserve(e.target);
+      var spot = e.target.querySelector(".price-sticker") || e.target;
+      setTimeout(function () {
+        burst(spot, 60);
+        if (spot.classList.contains("price-sticker")) spot.classList.add("boing");
+      }, 450);
+    });
+  }, { threshold: .5 });
+  document.querySelectorAll(".promo, .facts").forEach(function (el) { partyIO.observe(el); });
+
+  // A small pop of confetti from red and gold buttons.
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest(".btn-red, .btn-gold");
+    if (!b || b.closest("nav.main")) return;
+    burst(e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : b, 28);
+  });
 }
