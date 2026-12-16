@@ -305,22 +305,23 @@ function initFun() {
     document.body.appendChild(canvas);
     ctx = canvas.getContext("2d");
     size();
-    window.addEventListener("resize", size);
   }
+  // Sized when a burst starts, not on every resize: phones fire resize while scrolling
+  // as the address bar hides, and reallocating the canvas then causes a stutter.
   function size() {
     dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = innerWidth * dpr;
-    canvas.height = innerHeight * dpr;
+    var w = Math.round(innerWidth * dpr), h = Math.round(innerHeight * dpr);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   }
   // Burst from an element (or a {x, y} point in the viewport).
   function burst(from, count) {
-    if (!canvas) setup();
+    if (!canvas) setup(); else if (!running) size();
     var x, y;
     if (from && from.getBoundingClientRect) {
       var r = from.getBoundingClientRect();
       x = r.left + r.width / 2; y = r.top + r.height / 2;
     } else { x = from.x; y = from.y; }
-    count = Math.min(count || 40, innerWidth < 600 ? 50 : 90);
+    count = Math.min(count || 40, innerWidth < 600 ? 40 : 90);
     for (var i = 0; i < count; i++) {
       var a = -Math.PI / 2 + (Math.random() - .5) * Math.PI * 1.1;
       var v = 6 + Math.random() * 7;
@@ -359,47 +360,65 @@ function initFun() {
   window.clownConfetti = burst;
 
   // Slide-ins. Only things still below the screen get hidden, so nothing flashes on load.
-  var below = function (el) { return el.getBoundingClientRect().top > innerHeight * .92; };
-  var side = 0;
+  // Each element starts moving the moment its top edge enters the screen, so there is no
+  // blank gap while scrolling. Phones get a shorter, gentler move and no nested card pops,
+  // because a sliding section with popping cards inside it looks jittery on a small screen.
+  var phone = window.matchMedia("(max-width: 700px)").matches;
+  var below = function (el) { return el.getBoundingClientRect().top > innerHeight - 8; };
   var waiting = [];
-  function show(el) {
-    if (el.classList.contains("in")) return;
-    el.classList.add("in");
-    slideIO.unobserve(el);
-    // Once it has landed, drop the animation classes so hover effects work as before.
-    setTimeout(function () {
-      el.classList.remove("slide", "pop", "from-left", "from-right", "in");
-      el.style.removeProperty("--d"); el.style.removeProperty("--tilt");
-    }, 1400);
+  function land(el) {
+    el.classList.remove("slide", "pop", "from-left", "from-right", "in");
+    el.style.removeProperty("--d"); el.style.removeProperty("--tilt");
+  }
+  function show(list) {
+    // Cards that arrive together stagger a little; a card arriving alone moves at once.
+    var n = 0;
+    list.forEach(function (el) {
+      if (el.classList.contains("in")) return;
+      slideIO.unobserve(el);
+      if (el.classList.contains("pop")) el.style.setProperty("--d", Math.min(n++, 3) * 80 + "ms");
+      el.classList.add("in");
+      var done = function (e) {
+        if (e && e.target !== el) return;
+        el.removeEventListener("animationend", done);
+        land(el);
+      };
+      el.addEventListener("animationend", done);
+      setTimeout(done, 1600); // in case animationend never fires
+    });
   }
   var slideIO = new IntersectionObserver(function (entries) {
-    entries.forEach(function (e) { if (e.isIntersecting) show(e.target); });
-  }, { rootMargin: "0px 0px -12% 0px" });
-  // A fast fling or a jump link can skip right past an element; show anything already above the screen.
+    show(entries.filter(function (e) { return e.isIntersecting; }).map(function (e) { return e.target; }));
+  });
+  // A fast fling or a jump link can skip right past an element; show anything already on or above the screen.
   var queued = false;
   window.addEventListener("scroll", function () {
     if (queued || !waiting.length) return;
     queued = true;
     requestAnimationFrame(function () {
       queued = false;
+      var now = [];
       waiting = waiting.filter(function (el) {
-        if (el.getBoundingClientRect().top < innerHeight * .88) { show(el); return false; }
-        return !el.classList.contains("in");
+        if (el.classList.contains("in") || !el.classList.contains("slide") && !el.classList.contains("pop")) return false;
+        if (el.getBoundingClientRect().top < innerHeight) { now.push(el); return false; }
+        return true;
       });
+      if (now.length) show(now);
     });
   }, { passive: true });
 
+  var side = 0;
   document.querySelectorAll("main > section:not(.hero)").forEach(function (sec) {
     var box = sec.querySelector(":scope > .wrap");
     if (!box) return;
     var dir = side++ % 2 ? "from-right" : "from-left";
     if (below(box)) { box.classList.add("slide", dir); slideIO.observe(box); waiting.push(box); }
-    // Cards inside a section pop in one by one, alternating which side they lean from.
+    if (phone) return;
+    // On wider screens, cards inside a section pop in one by one with a slight tilt.
     sec.querySelectorAll(".path, .fact, .rate, .service").forEach(function (card, i) {
       if (!below(card)) return;
       card.classList.add("pop");
-      card.style.setProperty("--d", (i % 4) * 90 + 120 + "ms");
-      card.style.setProperty("--tilt", (i % 2 ? 4 : -4) + "deg");
+      card.style.setProperty("--tilt", (i % 2 ? 3 : -3) + "deg");
       slideIO.observe(card); waiting.push(card);
     });
   });
