@@ -35,6 +35,10 @@ SITE = {
     "google_verification": "",                  # optional: content="..." value from Search Console's HTML tag method
     "college_price": "$125",
     "college_early": "$100",
+    # Home page calendar promo. Set calendar_buy to "" to hide the whole section when sales end.
+    "calendar_price": "$20",
+    "calendar_buy": "https://www.paypal.com/ncp/payment/JEWT3Y4F42PAU",
+    "calendar_img": "",                         # e.g. "assets/img/calendar.jpg"; empty shows a drawn calendar instead
 }
 
 FB_SVG = ('<svg class="fb-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" '
@@ -212,6 +216,37 @@ TENT = '<div class="tent" aria-hidden="true"></div>'
 
 # ---------------------------------------------------------------- pages
 
+
+def calendar_promo():
+    if not SITE["calendar_buy"]:
+        return ""
+    price = SITE["calendar_price"]
+    if SITE["calendar_img"]:
+        media = (f'<img class="promo-img" src="{SITE["calendar_img"]}" alt="The ERIEsistible Clowns calendar" '
+                 f'width="800" height="800" loading="lazy">')
+    else:
+        media = ('<div class="cal-art" aria-hidden="true"><div class="cal-top">Clown calendar</div>'
+                 '<img src="assets/img/logo.png" alt="" width="200" height="200">'
+                 '<div class="cal-grid">' + "<i></i>" * 14 + '</div></div>')
+    return f"""
+<section class="promo-band" aria-labelledby="calendar-title">
+  <div class="wrap">
+    <div class="promo">
+      <div class="promo-media">{media}<span class="price-sticker" aria-hidden="true">{price}</span></div>
+      <div class="stack promo-body">
+        <p class="eyebrow">Now on sale</p>
+        <h2 id="calendar-title">Get your ERIEsistible Clowns calendar</h2>
+        <p class="lede">A whole year of clown smiles for your wall, kitchen or office. Every calendar sold helps our volunteer clowns keep Erie laughing.</p>
+        <div class="buy-row">
+          <span class="price"><strong>{price}</strong> each</span>
+          <a class="btn btn-red" href="{SITE["calendar_buy"]}" target="_blank" rel="noopener">Buy a calendar</a>
+        </div>
+        <p class="note"><strong>Pick up at Kury Hall</strong>, {SITE["street"]}, {SITE["city"]}. Secure checkout through PayPal (card or PayPal account). Questions? Call or text {phone_link()}.</p>
+      </div>
+    </div>
+  </div>
+</section>"""
+
 HOME = f"""
 <section class="hero">
   <div class="wrap split">
@@ -226,7 +261,7 @@ HOME = f"""
     </div>
     <div class="hero-logo"><img src="assets/img/logo.png" alt="ERIEsistible Clowns logo: a smiling clown with a green hat and polka-dot bow tie" width="200" height="200"></div>
   </div>
-</section>
+</section>{calendar_promo()}
 {TENT}
 <section class="band paper">
   <div class="wrap stack" style="gap:28px">
