@@ -241,7 +241,7 @@ def calendar_promo():
           <span class="price"><strong>{price}</strong> each</span>
           <a class="btn btn-red" href="{SITE["calendar_buy"]}" target="_blank" rel="noopener">Buy a calendar</a>
         </div>
-        <p class="note">Secure checkout through PayPal (card or PayPal account). Questions? Call or text {phone_link()}.</p>
+        <p class="note"><strong>Pick up at Kury Hall</strong>, {SITE["street"]}, {SITE["city"]}. Secure checkout through PayPal (card or PayPal account). Questions? Call or text {phone_link()}.</p>
       </div>
     </div>
   </div>
