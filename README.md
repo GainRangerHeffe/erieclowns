@@ -48,3 +48,7 @@ After each upload:
 
 1. Facebook: paste each page URL into the [Sharing Debugger](https://developers.facebook.com/tools/debug/) and click **Scrape Again** so Facebook drops its old copy.
 2. Google: in [Search Console](https://search.google.com/search-console), add the Domain property `eriesistibleclowns.org` (verify with the DNS TXT record in Hostinger's DNS zone), then submit `https://eriesistibleclowns.org/sitemap.xml` under Sitemaps. If you'd rather use the HTML-tag method, paste the `content` value into `google_verification` in `build.py` and rebuild.
+
+## Animations
+
+`initFun()` in `assets/js/site.js` slides each page section in from alternating sides as it scrolls into view, pops cards in one by one, and fires small confetti bursts when the calendar promo or the quick facts appear, when a red or gold button is clicked, and when a request is sent. It is plain JS and CSS with no library, skips everything for visitors with "reduce motion" turned on, and only hides content that the script itself is about to animate, so pages stay fully visible if JavaScript fails.
